@@ -1,0 +1,63 @@
+# Compila i trasmettitori e ricevitori ESP-NOW e prepara le immagini uniche per la pagina flasher
+# Navigate (digitalimpresys/navplotter-flasher): boot loader, tabella delle partizioni e applicazione
+# uniti in un solo file, da scrivere all'indirizzo 0.
+# Parte da sola a ogni modifica, oppure a mano dalla scheda Actions.
+# Le immagini finiscono tra gli artifact della corsa e nel ramo "firmware" (sempre sostituito).
+name: Firmware ESP-NOW
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - firmware
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('**/platformio.ini') }}
+
+      - name: PlatformIO
+        run: pip install platformio
+
+      - name: Compila
+        run: |
+          pio run -d giroscopio-bno08x -e esp32dev
+
+      - name: Immagini uniche per il flasher
+        run: |
+          APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+          ESPTOOL=~/.platformio/packages/tool-esptoolpy/esptool.py
+          # Il boot loader sta a 0x1000 sull'ESP32 e a 0 sull'ESP32-S3
+          merge() {
+            python $ESPTOOL --chip $1 merge_bin -o $2 $3 $4/bootloader.bin 0x8000 $4/partitions.bin 0xe000 $APP0 0x10000 $4/firmware.bin
+          }
+          merge esp32 giroscopio-espnow.bin 0x1000 giroscopio-bno08x/.pio/build/esp32dev
+          ls -l *.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: "*.bin"
+
+      - name: Ramo firmware
+        run: |
+          mkdir out && cp *.bin out/ && cd out
+          git init -q -b firmware
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add *.bin
+          git commit -q -m "immagini da ${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" firmware
