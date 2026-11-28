@@ -3,7 +3,7 @@
 Sorgenti dei trasmettitori e ricevitori ESP-NOW del sistema di navigazione **Navigate**.
 Ogni dispositivo ha la sua cartella, che si apre con PlatformIO (`platformio.ini`) o con l'IDE Arduino (lo sketch `.ino`).
 
-Chi non vuole compilare li installa dalla pagina flasher Navigate (repository `navplotter-flasher`): Chrome o Edge, un cavo USB, un tasto.
+Chi non vuole compilare li installa dalla pagina flasher Navigate ([digitalimpresys.github.io/Navigate-Flasher](https://digitalimpresys.github.io/Navigate-Flasher/), repository [Navigate-Flasher](https://github.com/digitalimpresys/Navigate-Flasher)): Chrome o Edge, un cavo USB, un tasto.
 
 ## Dispositivi
 
