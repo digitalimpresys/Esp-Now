@@ -1,5 +1,5 @@
 # Compila i trasmettitori e ricevitori ESP-NOW e prepara le immagini uniche per la pagina flasher
-# Navigate (digitalimpresys/navplotter-flasher): boot loader, tabella delle partizioni e applicazione
+# Navigate (digitalimpresys/Navigate-Flasher): boot loader, tabella delle partizioni e applicazione
 # uniti in un solo file, da scrivere all'indirizzo 0.
 # Parte da sola a ogni modifica, oppure a mano dalla scheda Actions.
 # Le immagini finiscono tra gli artifact della corsa e nel ramo "firmware" (sempre sostituito).
