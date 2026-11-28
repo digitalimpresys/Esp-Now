@@ -27,7 +27,7 @@ $TIROT,35.2,A*hh                       accostata (gradi/minuto, + = a dritta)
 $PNVIMU,1234,3*hh                      contatore pacchetti, calibrazione 0-3
 ```
 
-Lato ricevitore la frase `$PNVIMU` resta con questo nome anche dopo il passaggio da NavPlotter a Navigate: cambiarla romperebbe la compatibilità con i firmware già installati. Il ricevitore sta in `include/nav_imu.h` del firmware T-Deck Plus e del nodo Heltec (repository `navplotter-tdeck-plus`); sulla pagina bussola compare come "Giroscopio Esp-Now · Cal x/3".
+Lato ricevitore la frase `$PNVIMU` resta con questo nome anche dopo il passaggio da NavPlotter a Navigate: cambiarla romperebbe la compatibilità con i firmware già installati. Il ricevitore sta in `include/nav_imu.h` del firmware T-Deck Plus e del nodo Heltec (repository [Navigate-lilygo-tdeck-plus](https://github.com/digitalimpresys/Navigate-lilygo-tdeck-plus)); sulla pagina bussola compare come "Giroscopio Esp-Now · Cal x/3".
 
 ## Compilazione
 
