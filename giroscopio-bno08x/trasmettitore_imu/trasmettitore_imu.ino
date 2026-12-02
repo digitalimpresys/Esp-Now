@@ -30,7 +30,7 @@
 #include <esp_now.h>
 #include <Adafruit_BNO08x.h>
 
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.1.1"
 
 // ------------------ IMPOSTAZIONI ------------------
 #define CANALE_ESPNOW   1       // deve essere uguale su trasmettitore e ricevitori
@@ -76,11 +76,25 @@ void setup() {
 
   Wire.begin(PIN_SDA, PIN_SCL);
   Wire.setClock(400000);
-  while (!bno.begin_I2C(INDIRIZZO_BNO, &Wire)) {
-    Serial.println("BNO08x non trovato: controlli i fili e l'indirizzo (0x4A/0x4B). Riprovo...");
+  // Si prova l'indirizzo scelto e poi l'altro (0x4A Adafruit, 0x4B SparkFun). Se non risponde
+  // nessuno, si scrive cosa c'e' sul bus I2C: aiuta a capire se e' un filo o l'indirizzo.
+  const uint8_t indirizzi[2] = {INDIRIZZO_BNO, INDIRIZZO_BNO == 0x4A ? (uint8_t)0x4B : (uint8_t)0x4A};
+  uint8_t trovato = 0;
+  while (!trovato) {
+    for (uint8_t a : indirizzi) {
+      if (bno.begin_I2C(a, &Wire)) { trovato = a; break; }
+    }
+    if (trovato) break;
+    Serial.printf("BNO08x non trovato (SDA GPIO%d, SCL GPIO%d). Sul bus I2C rispondono:", PIN_SDA, PIN_SCL);
+    int n = 0;
+    for (uint8_t a = 1; a < 127; a++) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() == 0) { Serial.printf(" 0x%02X", a); n++; }
+    }
+    Serial.println(n ? "" : " nessuno (controlli fili, 3V3 e GND, o SDA/SCL invertiti)");
     delay(2000);
   }
-  Serial.println("BNO08x trovato.");
+  Serial.printf("BNO08x trovato all'indirizzo 0x%02X.\n", trovato);
   attivaReport();
 
   WiFi.mode(WIFI_STA);
