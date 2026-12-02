@@ -14,8 +14,10 @@
     $TIROT,35.2,A*hh                       accostata (gradi/minuto, + = a dritta)
     $PNVIMU,1234,3*hh                      contatore pacchetti, calibrazione 0-3
 
-  Collegamenti BNO08x -> ESP32:
+  Collegamenti BNO08x -> ESP32 (ESP32-WROOM-32):
     VIN -> 3V3      GND -> GND      SDA -> GPIO21      SCL -> GPIO22
+  Collegamenti BNO08x -> ESP32-S3 (ESP32-S3-WROOM-1, ambiente "esp32s3"; la S3 non ha il GPIO22):
+    VIN -> 3V3      GND -> GND      SDA -> GPIO8       SCL -> GPIO9
 
   Librerie (Gestore librerie Arduino): "Adafruit BNO08x" (con le dipendenze)
   Pacchetto schede: esp32 di Espressif, versione 2.x o 3.x
@@ -28,12 +30,16 @@
 #include <esp_now.h>
 #include <Adafruit_BNO08x.h>
 
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.1.0"
 
 // ------------------ IMPOSTAZIONI ------------------
 #define CANALE_ESPNOW   1       // deve essere uguale su trasmettitore e ricevitori
-#define PIN_SDA         21
+#ifndef PIN_SDA
+#define PIN_SDA         21      // sulla S3 li imposta platformio.ini (8 e 9)
+#endif
+#ifndef PIN_SCL
 #define PIN_SCL         22
+#endif
 #define INDIRIZZO_BNO   0x4A    // 0x4A schede Adafruit, 0x4B schede SparkFun
 #define FREQUENZA_HZ    10      // pacchetti al secondo
 
