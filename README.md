@@ -10,6 +10,9 @@ Chi non vuole compilare li installa dalla pagina flasher Navigate ([digitalimpre
 | Cartella | Cosa fa | Scheda | Immagine per il flasher |
 |---|---|---|---|
 | `giroscopio-bno08x` | **Giroscopio Esp-Now**: trasmette prua magnetica, beccheggio, rollio (sbandamento) e velocità di accostata | ESP32-WROOM-32 ("ESP32 Dev Module") + BNO08x su I2C (SDA GPIO21, SCL GPIO22) | `giroscopio-espnow.bin` |
+| `giroscopio-bno08x` (ambiente `esp32s3`) | lo stesso giroscopio su ESP32-S3-WROOM-1; si carica dalla porta USB nativa ("USB"), non da quella "UART/COM" | ESP32-S3-WROOM-1 + BNO08x su I2C (SDA GPIO8, SCL GPIO9) | `giroscopio-espnow-s3.bin` |
+
+Il giroscopio prova da solo gli indirizzi 0x4A (Adafruit) e 0x4B (SparkFun); se non trova il BNO08x scrive sulla seriale cosa risponde sul bus I2C.
 
 ## Protocollo
 
