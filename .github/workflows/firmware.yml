@@ -36,6 +36,7 @@ jobs:
         run: |
           pio run -d giroscopio-bno08x -e esp32dev
           pio run -d giroscopio-bno08x -e esp32s3
+          pio run -d ponte-nmea2000 -e esp32dev
 
       - name: Immagini uniche per il flasher
         run: |
@@ -47,6 +48,7 @@ jobs:
           }
           merge esp32 giroscopio-espnow.bin 0x1000 giroscopio-bno08x/.pio/build/esp32dev
           merge esp32s3 giroscopio-espnow-s3.bin 0x0 giroscopio-bno08x/.pio/build/esp32s3
+          merge esp32 ponte-n2k-espnow.bin 0x1000 ponte-nmea2000/.pio/build/esp32dev
           ls -l *.bin
 
       - uses: actions/upload-artifact@v4
