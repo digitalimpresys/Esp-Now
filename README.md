@@ -45,6 +45,8 @@ $PNVN2K,123,45*hh                        contatore, messaggi NMEA 2000 al second
 !AIVDM,1,1,,A,13cc>0070vPpPp0IwiO4lSht0000,0*54   navi AIS (tipi 1, 18, 5, 24)
 ```
 
+Se sulla rete c'è la prua (PGN 127250), il ponte la manda anche **come bussola**, 10 volte al secondo, con le stesse frasi del giroscopio (`$HCHDM`, `$IIXDR` beccheggio/rollio dal PGN 127257, `$TIROT` dal 127251, `$PNVIMU` con calibrazione 3): il nodo la usa come il Giroscopio Esp-Now, senza impostazioni. Con un giroscopio acceso sulla stessa barca tenere acceso uno solo dei due, o mettere `BUSSOLA` a `false` nello sketch.
+
 Le navi AIS sull'NMEA 2000 (PGN 129038, 129039, 129794, 129809, 129810) sono già decodificate: il ponte le rimette in frasi `!AIVDM` come le darebbe un ricevitore AIS. Sul nodo il ricevitore è `include/nav_n2k.h` e `include/nav_ais.h` di [Navigate-heltec-node](https://github.com/digitalimpresys/Navigate-heltec-node).
 
 Il ponte è in **solo ascolto** (modo `ListenOnly` della libreria NMEA2000): non chiede un indirizzo, non risponde alle richieste e non manda dati, quindi non disturba strumenti e pilota automatico. Sulla rete della barca le resistenze da 120 Ω ci sono già: non aggiungerne. Ogni 5 secondi scrive sulla seriale (115200) quanti messaggi riceve e i valori letti.

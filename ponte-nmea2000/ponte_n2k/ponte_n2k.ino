@@ -16,6 +16,15 @@
     $IIXDR,C,21.0,C,AIRTEMP,P,1.0132,B,BARO,U,12.60,V,BATTERY*hh   aria, pressione (bar), batteria
     $PNVN2K,123,45*hh                        contatore, messaggi NMEA 2000 al secondo (dice "ci sono")
 
+  come bussola, 10 volte al secondo, se sulla rete c'è la prua (PGN 127250), con le STESSE frasi del
+  Giroscopio Esp-Now: il nodo la usa come la bussola esterna, senza impostazioni.
+    $HCHDM,231.4,M*hh                        prua magnetica (con deviazione; da vera a magnetica se c'è la variazione)
+    $IIXDR,A,2.3,D,PITCH,A,-12.1,D,ROLL*hh   beccheggio e rollio (PGN 127257, se c'è)
+    $TIROT,35.2,A*hh                         accostata, gradi/minuto (PGN 127251, se c'è)
+    $PNVIMU,1234,3*hh                        contatore, "calibrazione" sempre 3 (la prua è degli strumenti)
+  Con un giroscopio Esp-Now acceso sulla stessa barca il nodo sentirebbe due bussole: in quel caso tenere
+  acceso uno solo dei due, oppure mettere BUSSOLA a false qui sotto e ricompilare.
+
   appena arrivano dalla rete, le navi AIS (PGN 129038, 129039, 129794, 129809, 129810), rimesse come
   frasi !AIVDM (tipi 1, 18, 5, 24): si leggono come da un ricevitore AIS qualunque.
 
@@ -47,11 +56,14 @@
 #include <N2kMessages.h>
 #include "ais_vdm.h"
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 
 // ------------------ IMPOSTAZIONI ------------------
 #define CANALE_ESPNOW   1        // deve essere uguale su trasmettitore e ricevitori
 #define FRESCO_MS       5000UL   // un valore più vecchio di così non si manda più
+#define BUSSOLA         true     // false: la prua della rete NON viene mandata come bussola
+#define BUSSOLA_HZ      10       // pacchetti bussola al secondo, come il giroscopio
+#define BUSSOLA_MS      2000UL   // prua più vecchia di così: niente pacchetti bussola
 // --------------------------------------------------
 
 static uint8_t indirizzoBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -60,10 +72,10 @@ static uint8_t indirizzoBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 struct Valore { double v = 0; unsigned long ms = 0; };
 static Valore profondita, offsetTrasd, stw, awa, aws, twa, tws, twd, aria, acqua, pressione, batteria, prua;
 static bool twdMagnetica = false, pruaMagnetica = true;
-static Valore variazione;
+static Valore variazione, beccheggio, rollio, accostata;
 static int istanzaBatteria = 255;    // si tiene la batteria con l'istanza più bassa (di solito 0, servizi)
 
-static uint32_t contatore = 0, n2kRicevuti = 0, n2kAlSecondo = 0, aisInviati = 0, pacchettiInviati = 0, invioFalliti = 0;
+static uint32_t contatoreBussola = 0, contatore = 0, n2kRicevuti = 0, n2kAlSecondo = 0, aisInviati = 0, pacchettiInviati = 0, invioFalliti = 0;
 static uint8_t seqAis = 0;
 
 static void tieni(Valore &x, double v) { if (!N2kIsNA(v)) { x.v = v; x.ms = millis() | 1; } }
@@ -157,6 +169,8 @@ static void ricevuto(const tN2kMsg &m) {
         tieni(prua, a); pruaMagnetica = ref != N2khr_true; tieni(variazione, var);
       }
     } break;
+    case 127257: { double yaw; if (ParseN2kPGN127257(m, sid, yaw, a, b)) { tieni(beccheggio, a); tieni(rollio, b); } } break;
+    case 127251: if (ParseN2kPGN127251(m, sid, a)) tieni(accostata, a); break;
     case 130316: { double set; if (ParseN2kPGN130316(m, sid, ist, ts, a, set)) temperatura(ts, a); } break;
     case 130312: { double set; if (ParseN2kPGN130312(m, sid, ist, ts, a, set)) temperatura(ts, a); } break;
     case 130310: if (ParseN2kPGN130310(m, sid, a, b, c)) { if (!N2kIsNA(a)) tieni(acqua, a - 273.15); if (!N2kIsNA(b)) tieni(aria, b - 273.15); tieni(pressione, c); } break;
@@ -217,6 +231,31 @@ static void inviaStrumenti() {
   invia(buf, p);
 }
 
+// ---------- Bussola: la prua della rete con le frasi del Giroscopio Esp-Now ----------
+static void inviaBussola() {
+  if (!BUSSOLA || !prua.ms || millis() - prua.ms > BUSSOLA_MS) return;
+  double hdm = gradi360(prua.v);
+  if (!pruaMagnetica) {
+    if (!fresco(variazione)) return;       // prua vera senza variazione: non si può dare la magnetica
+    hdm = fmod(hdm - gradi360(variazione.v) + 360.0, 360.0);
+  }
+  char buf[200], c[80];
+  int p = 0;
+  snprintf(c, sizeof c, "HCHDM,%.1f,M", hdm);
+  p = aggiungiFrase(buf, p, sizeof buf, c);
+  if (fresco(beccheggio) && fresco(rollio)) {
+    snprintf(c, sizeof c, "IIXDR,A,%.1f,D,PITCH,A,%.1f,D,ROLL", beccheggio.v * 180 / M_PI, rollio.v * 180 / M_PI);
+    p = aggiungiFrase(buf, p, sizeof buf, c);
+  }
+  if (fresco(accostata)) {
+    snprintf(c, sizeof c, "TIROT,%.1f,A", accostata.v * 180 / M_PI * 60);
+    p = aggiungiFrase(buf, p, sizeof buf, c);
+  }
+  snprintf(c, sizeof c, "PNVIMU,%lu,3", (unsigned long)contatoreBussola++);
+  p = aggiungiFrase(buf, p, sizeof buf, c);
+  invia(buf, p);
+}
+
 // ---------- Stato del CAN (registri del controller TWAI della ESP32, come nel simulatore) ----------
 static volatile uint32_t *const CAN_SR = (volatile uint32_t *)0x3FF6B008;
 static volatile uint32_t *const CAN_RXERR = (volatile uint32_t *)0x3FF6B038;
@@ -230,6 +269,7 @@ static void stato() {
   Serial.print("  ");
   if (fresco(profondita)) Serial.printf("fondale %.1f m  ", profondita.v + (offsetTrasd.v > 0 ? offsetTrasd.v : 0));
   if (fresco(stw)) Serial.printf("STW %.1f kn  ", nodi(stw.v));
+  if (prua.ms && millis() - prua.ms <= BUSSOLA_MS) Serial.printf("prua %03.0f %s%s  ", gradi360(prua.v), pruaMagnetica ? "M" : "V", BUSSOLA ? " (mandata come bussola)" : "");
   if (fresco(awa)) Serial.printf("vento app. %03.0f/%.1f kn  ", gradi360(awa.v), nodi(aws.v));
   if (fresco(acqua)) Serial.printf("acqua %.1f C  ", acqua.v);
   if (fresco(aria)) Serial.printf("aria %.1f C  ", aria.v);
@@ -269,7 +309,7 @@ void setup() {
 
 void loop() {
   NMEA2000.ParseMessages();
-  static unsigned long tInvio = 0, tStato = 0;
+  static unsigned long tInvio = 0, tStato = 0, tBussola = 0;
   static uint32_t ricevutiPrima = 0;
   const unsigned long now = millis();
   if (now - tInvio >= 1000) {
@@ -278,5 +318,6 @@ void loop() {
     ricevutiPrima = n2kRicevuti;
     inviaStrumenti();
   }
+  if (now - tBussola >= 1000 / BUSSOLA_HZ) { tBussola = now; inviaBussola(); }
   if (now - tStato >= 5000) { tStato = now; stato(); }
 }
