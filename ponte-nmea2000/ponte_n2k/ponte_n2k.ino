@@ -275,7 +275,7 @@ static void stato() {
 #ifndef SIMULATORE
   if (*CAN_SR & 0x40) Serial.printf("errori sul cavo (rx %u) ", (unsigned)(*CAN_RXERR & 0xFF));
 #endif
-  Serial.printf("| AIS inviati %lu | pacchetti ESP-NOW %lu, falliti %lu\n",
+  Serial.printf("| AIS inviati %lu | pacchetti ESP-NOW %lu, falliti %lu\r\n",
                 (unsigned long)aisInviati, (unsigned long)pacchettiInviati, (unsigned long)invioFalliti);
   Serial.print("  ");
   if (fresco(profondita)) Serial.printf("fondale %.1f m  ", profondita.v + (offsetTrasd.v > 0 ? offsetTrasd.v : 0));
@@ -345,7 +345,7 @@ static void comandoSeriale() {
       if (riga.indexOf("off") > 0) { aisLat0 = aisLon0 = NAN; pref.remove("lat"); pref.remove("lon"); Serial.println("navi AIS tolte"); }
       else if (sscanf(riga.c_str() + 3, "%lf %lf", &la, &lo) == 2 && fabs(la) <= 90 && fabs(lo) <= 180) {
         aisLat0 = la; aisLon0 = lo; aisT0 = millis(); pref.putDouble("lat", la); pref.putDouble("lon", lo);
-        Serial.printf("navi AIS attorno a %.5f %.5f\n", la, lo);
+        Serial.printf("navi AIS attorno a %.5f %.5f\r\n", la, lo);
       } else Serial.println("uso: ais <lat> <lon>   oppure   ais off");
     } else if (riga.length()) Serial.println("comandi: ais <lat> <lon>, ais off");
     riga = "";
@@ -381,7 +381,8 @@ void setup() {
 
 #ifdef SIMULATORE
   pref.begin("sim", false);
-  aisLat0 = pref.getDouble("lat", NAN); aisLon0 = pref.getDouble("lon", NAN); aisT0 = millis();
+  if (pref.isKey("lat") && pref.isKey("lon")) { aisLat0 = pref.getDouble("lat", NAN); aisLon0 = pref.getDouble("lon", NAN); }
+  aisT0 = millis();
   Serial.println("Navi AIS finte: scrivere ais <lat> <lon> (vicino al nodo), ais off per toglierle");
   return;
 #endif
