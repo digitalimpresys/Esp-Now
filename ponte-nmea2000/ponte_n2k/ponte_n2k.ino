@@ -37,6 +37,12 @@
     SN65HVD230 CANH/CANL -> rete NMEA 2000 (bianco = CAN-H, blu = CAN-L), GND in comune.
   Sulla rete della barca le resistenze da 120 ohm ci sono già (i terminatori): non aggiungerne.
 
+  SIMULATORE (immagine ponte-n2k-sim-espnow.bin, compilata con -DSIMULATORE): lo stesso programma
+  SENZA modulo CAN inventa i dati di una barca in navigazione (fondale, velocità, vento, temperature,
+  pressione, batteria, prua come bussola) e li manda al nodo come farebbe il ponte. Serve per le prove al
+  banco. Navi AIS finte: dal monitor seriale (115200) scrivere "ais <lat> <lon>" (es. ais 43.5 13.6),
+  vicino alla posizione del nodo: due navi, una delle quali in rotta di collisione; "ais off" le toglie.
+
   Librerie: "NMEA2000-library" e "NMEA2000_esp32" di Timo Lappalainen (ttlappalainen).
   Senza compilare: si installa dalla pagina flasher Navigate, voce "Ponte NMEA 2000".
 */
@@ -56,7 +62,10 @@
 #include <N2kMessages.h>
 #include "ais_vdm.h"
 
-#define FW_VERSION "0.2.0"
+#define FW_VERSION "0.3.0"
+#ifdef SIMULATORE
+#include <Preferences.h>
+#endif
 
 // ------------------ IMPOSTAZIONI ------------------
 #define CANALE_ESPNOW   1        // deve essere uguale su trasmettitore e ricevitori
@@ -263,7 +272,9 @@ static volatile uint32_t *const CAN_RXERR = (volatile uint32_t *)0x3FF6B038;
 static void stato() {
   Serial.printf("NMEA 2000: %lu msg/s  %s", (unsigned long)n2kAlSecondo,
                 n2kAlSecondo ? "" : "(nessun messaggio: fili CAN-H/CAN-L, GND, rete accesa?) ");
+#ifndef SIMULATORE
   if (*CAN_SR & 0x40) Serial.printf("errori sul cavo (rx %u) ", (unsigned)(*CAN_RXERR & 0xFF));
+#endif
   Serial.printf("| AIS inviati %lu | pacchetti ESP-NOW %lu, falliti %lu\n",
                 (unsigned long)aisInviati, (unsigned long)pacchettiInviati, (unsigned long)invioFalliti);
   Serial.print("  ");
@@ -278,10 +289,78 @@ static void stato() {
   Serial.println();
 }
 
+
+#ifdef SIMULATORE
+// ---------- Simulatore: dati inventati, senza CAN ----------
+static Preferences pref;
+static double aisLat0 = NAN, aisLon0 = NAN;
+static unsigned long aisT0 = 0;
+
+static void simulaStrumenti() {
+  const double t = millis() / 1000.0;
+  n2kRicevuti += 40;   // per il conteggio "messaggi al secondo"
+  tieni(profondita, 9.0 + 3.0 * sin(t / 40.0) + 0.2 * sin(t * 1.3));
+  tieni(offsetTrasd, 0.4);
+  tieni(stw, (5.2 + 0.6 * sin(t / 25.0)) / 1.943844);
+  tieni(awa, (38.0 + 8.0 * sin(t / 17.0)) * M_PI / 180);
+  tieni(aws, (14.0 + 3.0 * sin(t / 11.0)) / 1.943844);
+  tieni(prua, fmod(120.0 + 30.0 * sin(t / 90.0) + 360.0, 360.0) * M_PI / 180);
+  pruaMagnetica = true;
+  tieni(beccheggio, (2.0 * sin(t * 0.9)) * M_PI / 180);
+  tieni(rollio, (-12.0 + 4.0 * sin(t * 0.6)) * M_PI / 180);
+  tieni(accostata, (30.0 / 90.0 * cos(t / 90.0)) * M_PI / 180 / 60 * 60);  // rad/s
+  tieni(acqua, 17.5 + 0.1 * sin(t / 60.0));
+  tieni(aria, 21.0 + 0.5 * sin(t / 120.0));
+  tieni(pressione, 101320 + 50 * sin(t / 300.0));
+  tieni(batteria, 12.6 + 0.1 * sin(t / 30.0));
+}
+
+// Due navi attorno al punto dato con "ais": A (classe A, 12 kn) punta verso il punto e lo incrocia
+// dopo circa 10 minuti, B (classe B, 6 kn) gli gira intorno a 1,5 miglia.
+static void simulaAis(bool statici) {
+  if (isnan(aisLat0)) return;
+  const double t = (millis() - aisT0) / 1000.0, kLon = cos(aisLat0 * M_PI / 180);
+  const double vA = 12 / 1.943844, dA = 2.0 * 1852 - vA * fmod(t, 1200.0);   // da 2 miglia a nord-est, va a sud-ovest
+  const double latA = aisLat0 + dA * cos(M_PI / 4) / 111120, lonA = aisLon0 + dA * sin(M_PI / 4) / (111120 * kLon);
+  AisBits a; aisType1(a, 247000101, latA, lonA, vA, 225 * M_PI / 180, 225 * M_PI / 180, 0, 0, true, (uint8_t)(millis() / 1000 % 60)); inviaAis(a);
+  const double w = (6 / 1.943844) / (1.5 * 1852), ang = w * t;   // angolo sul cerchio
+  const double latB = aisLat0 + 1.5 * 1852 * cos(ang) / 111120, lonB = aisLon0 + 1.5 * 1852 * sin(ang) / (111120 * kLon);
+  const double cogB = fmod(ang + M_PI / 2, 2 * M_PI);
+  AisBits b; aisType18(b, 247000202, latB, lonB, 6 / 1.943844, cogB, cogB, true, (uint8_t)(millis() / 1000 % 60)); inviaAis(b);
+  if (statici) {
+    AisBits c; aisType5(c, 247000101, 0, "IABC1", "SIM CARGO", 70, 120, 20, 10, 30, 6.5, "ANCONA"); inviaAis(c);
+    AisBits d; aisType24A(d, 247000202, "SIM VELA"); inviaAis(d);
+    AisBits e; aisType24B(e, 247000202, 36, "IXYZ2", 12, 4, 2, 4); inviaAis(e);
+  }
+}
+
+static void comandoSeriale() {
+  static String riga;
+  while (Serial.available()) {
+    char ch = Serial.read();
+    if (ch != '\n' && ch != '\r') { if (riga.length() < 60) riga += ch; continue; }
+    riga.trim();
+    if (riga.startsWith("ais")) {
+      double la, lo;
+      if (riga.indexOf("off") > 0) { aisLat0 = aisLon0 = NAN; pref.remove("lat"); pref.remove("lon"); Serial.println("navi AIS tolte"); }
+      else if (sscanf(riga.c_str() + 3, "%lf %lf", &la, &lo) == 2 && fabs(la) <= 90 && fabs(lo) <= 180) {
+        aisLat0 = la; aisLon0 = lo; aisT0 = millis(); pref.putDouble("lat", la); pref.putDouble("lon", lo);
+        Serial.printf("navi AIS attorno a %.5f %.5f\n", la, lo);
+      } else Serial.println("uso: ais <lat> <lon>   oppure   ais off");
+    } else if (riga.length()) Serial.println("comandi: ais <lat> <lon>, ais off");
+    riga = "";
+  }
+}
+#endif
+
 void setup() {
   Serial.begin(115200);
   delay(300);
+#ifdef SIMULATORE
+  Serial.println("\nNavigate - SIMULATORE NMEA 2000 -> ESP-NOW, versione " FW_VERSION " (dati inventati, senza CAN)");
+#else
   Serial.println("\nNavigate - Ponte NMEA 2000 -> ESP-NOW, versione " FW_VERSION " (solo ascolto)");
+#endif
 
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
@@ -300,6 +379,12 @@ void setup() {
   Serial.print("MAC: ");
   Serial.println(WiFi.macAddress());
 
+#ifdef SIMULATORE
+  pref.begin("sim", false);
+  aisLat0 = pref.getDouble("lat", NAN); aisLon0 = pref.getDouble("lon", NAN); aisT0 = millis();
+  Serial.println("Navi AIS finte: scrivere ais <lat> <lon> (vicino al nodo), ais off per toglierle");
+  return;
+#endif
   // Solo ascolto: niente richiesta di indirizzo, niente risposte, niente dati sulla rete della barca
   NMEA2000.SetMode(tNMEA2000::N2km_ListenOnly);
   NMEA2000.EnableForward(false);
@@ -308,7 +393,11 @@ void setup() {
 }
 
 void loop() {
+#ifdef SIMULATORE
+  comandoSeriale();
+#else
   NMEA2000.ParseMessages();
+#endif
   static unsigned long tInvio = 0, tStato = 0, tBussola = 0;
   static uint32_t ricevutiPrima = 0;
   const unsigned long now = millis();
@@ -316,6 +405,12 @@ void loop() {
     tInvio = now;
     n2kAlSecondo = n2kRicevuti - ricevutiPrima;
     ricevutiPrima = n2kRicevuti;
+#ifdef SIMULATORE
+    simulaStrumenti();
+    static uint32_t secondi = 0;
+    if (secondi % 10 == 0) simulaAis(secondi % 60 == 0);
+    secondi++;
+#endif
     inviaStrumenti();
   }
   if (now - tBussola >= 1000 / BUSSOLA_HZ) { tBussola = now; inviaBussola(); }
