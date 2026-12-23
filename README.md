@@ -51,6 +51,8 @@ Le navi AIS sull'NMEA 2000 (PGN 129038, 129039, 129794, 129809, 129810) sono gi�
 
 Il ponte è in **solo ascolto** (modo `ListenOnly` della libreria NMEA2000): non chiede un indirizzo, non risponde alle richieste e non manda dati, quindi non disturba strumenti e pilota automatico. Sulla rete della barca le resistenze da 120 Ω ci sono già: non aggiungerne. Ogni 5 secondi scrive sulla seriale (115200) quanti messaggi riceve e i valori letti.
 
+**Simulatore al banco** (`ponte-n2k-sim-espnow.bin`, ambiente PlatformIO `simulatore`, solo nel ramo `firmware`, non nel flasher): lo stesso programma su un ESP32 qualsiasi, **senza modulo CAN**, inventa i dati di una barca in navigazione (fondale, velocità, vento, temperature, pressione, batteria, prua come bussola) e li manda al nodo come il ponte. Dal monitor seriale `ais <lat> <lon>` aggiunge due navi AIS finte attorno a quel punto (una in rotta di collisione), `ais off` le toglie; il punto resta in memoria.
+
 Lato ricevitore la frase `$PNVIMU` resta con questo nome anche dopo il passaggio da NavPlotter a Navigate: cambiarla romperebbe la compatibilità con i firmware già installati. Il ricevitore sta in `include/nav_imu.h` del firmware T-Deck Plus e del nodo Heltec (repository [Navigate-lilygo-tdeck-plus](https://github.com/digitalimpresys/Navigate-lilygo-tdeck-plus)); sulla pagina bussola compare come "Giroscopio Esp-Now · Cal x/3".
 
 ## Compilazione
