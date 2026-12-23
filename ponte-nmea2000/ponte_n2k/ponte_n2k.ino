@@ -62,7 +62,7 @@
 #include <N2kMessages.h>
 #include "ais_vdm.h"
 
-#define FW_VERSION "0.3.0"
+#define FW_VERSION "0.3.1"
 #ifdef SIMULATORE
 #include <Preferences.h>
 #endif
@@ -87,8 +87,10 @@ static int istanzaBatteria = 255;    // si tiene la batteria con l'istanza più 
 static uint32_t contatoreBussola = 0, contatore = 0, n2kRicevuti = 0, n2kAlSecondo = 0, aisInviati = 0, pacchettiInviati = 0, invioFalliti = 0;
 static uint8_t seqAis = 0;
 
-static void tieni(Valore &x, double v) { if (!N2kIsNA(v)) { x.v = v; x.ms = millis() | 1; } }
-static bool fresco(const Valore &x) { return x.ms && millis() - x.ms < FRESCO_MS; }
+// ms: l'ora esatta (mai 0). Con "millis() | 1" il valore poteva risultare "nel futuro" di 1 ms e quindi
+// vecchio se letto nello stesso millisecondo: con il simulatore gli strumenti non partivano mai.
+static void tieni(Valore &x, double v) { if (!N2kIsNA(v)) { x.v = v; x.ms = millis(); if (!x.ms) x.ms = 1; } }
+static bool fresco(const Valore &x) { return x.ms && (long)(millis() - x.ms) < (long)FRESCO_MS; }
 static double gradi360(double rad) { double d = fmod(rad * 180.0 / M_PI, 360.0); return d < 0 ? d + 360 : d; }
 static double nodi(double ms) { return ms * 1.943844; }
 
